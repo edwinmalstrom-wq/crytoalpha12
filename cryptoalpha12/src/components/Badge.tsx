@@ -12,7 +12,7 @@ export function Badge({
   className = "",
 }: BadgeProps) {
   const styles = {
-    positive: "border-teal text-teal bg-teal-dim",
+    positive: "border-gain text-gain bg-gain-dim",
     negative: "border-danger text-danger bg-danger/10",
     neutral: "border-border text-muted bg-white/5",
   }[variant];

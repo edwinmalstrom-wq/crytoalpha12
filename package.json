@@ -1,0 +1,9 @@
+{
+  "name": "cryptoalpha",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix cryptoalpha12 run dev",
+    "build": "npm --prefix cryptoalpha12 run build",
+    "preview": "npm --prefix cryptoalpha12 run preview"
+  }
+}

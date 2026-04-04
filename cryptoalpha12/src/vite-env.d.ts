@@ -11,6 +11,11 @@ interface ImportMetaEnv {
   readonly VITE_WALLETCONNECT_PROJECT_ID?: string;
   /** Optional Solana RPC (default: public mainnet-beta). */
   readonly VITE_SOLANA_RPC_URL?: string;
+  /**
+   * POST JSON `{ messages: {role,content}[], context }` → JSON `{ reply }` or `{ message }`.
+   * Omit for stub responses while you build the backend.
+   */
+  readonly VITE_ALPHA_CHAT_API_URL?: string;
 }
 
 interface ImportMeta {

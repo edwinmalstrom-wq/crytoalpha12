@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "cd cryptoalpha12 && npm run build",
+  "installCommand": "cd cryptoalpha12 && npm install",
+  "outputDirectory": "cryptoalpha12/dist",
+  "framework": "vite"
+}

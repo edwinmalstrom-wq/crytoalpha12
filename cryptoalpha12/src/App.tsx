@@ -1,18 +1,24 @@
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
-  ChevronDown,
+  Download,
   ExternalLink,
   MessageCircle,
   RefreshCw,
   Trash2,
   TrendingDown,
   TrendingUp,
+  Upload,
 } from "lucide-react";
 import { AddHoldingForm } from "./components/AddHoldingForm";
+import { AlphaChatPanel } from "./components/AlphaChatPanel";
+import { BridgeSwapPanel } from "./components/BridgeSwapPanel";
 import { EVM_CHAIN_LABELS, MultiWalletBar } from "./components/MultiWalletBar";
+import { Sparkline } from "./components/Sparkline";
+import { narrativeForCoinId } from "./data/alphaNarratives";
 import { Badge } from "./components/Badge";
 import { Card } from "./components/Card";
 import { ProgressBar } from "./components/ProgressBar";
+import { useAlphaChat } from "./hooks/useAlphaChat";
 import { useDashboard } from "./hooks/useDashboard";
 import { useStoredPortfolio } from "./hooks/useStoredPortfolio";
 
@@ -73,7 +79,11 @@ function fearGreedVisual(value: number) {
 }
 
 export default function App() {
-  const { holdings: stored, add, remove } = useStoredPortfolio();
+  const { holdings: stored, add, remove, exportJson, importJson } =
+    useStoredPortfolio();
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [alphaChatOpen, setAlphaChatOpen] = useState(false);
   const {
     holdings,
     portfolioValue,
@@ -100,28 +110,84 @@ export default function App() {
     [fearGreed?.value]
   );
 
+  const sparkSeed = useMemo(
+    () =>
+      Math.floor(
+        portfolioValue * 1_000 +
+          holdings.length * 97 +
+          (totalCostBasis % 1000)
+      ),
+    [portfolioValue, holdings.length, totalCostBasis]
+  );
+
+  const alphaContext = useMemo(
+    () => ({
+      holdingCount: stored.length,
+      portfolioValueLabel: formatMoney(portfolioValue),
+      symbols: holdings.map((h) => h.symbol),
+    }),
+    [stored.length, portfolioValue, holdings]
+  );
+
+  const {
+    messages: alphaMessages,
+    send: sendAlpha,
+    sending: alphaSending,
+    clear: clearAlpha,
+  } = useAlphaChat(alphaContext);
+
+  function scrollToAddHolding() {
+    document
+      .getElementById("add-holding")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   return (
-    <div className="min-h-screen bg-surface px-4 pb-28 pt-6 sm:px-6 lg:px-10">
-      <header className="mx-auto flex max-w-7xl flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
+    <div className="min-h-screen bg-surface">
+      <header className="sticky top-0 z-40 border-b border-border/60 bg-surface/80 shadow-[0_12px_40px_-16px_rgba(0,0,0,0.85)] backdrop-blur-xl backdrop-saturate-150 supports-[backdrop-filter]:bg-surface/70">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5 lg:px-10 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-3xl font-bold tracking-tight text-white">
             CryptoAlpha
           </h1>
-          <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted">
-            25x Portfolio Tracker
-          </p>
-          <p className="mt-2 max-w-md text-xs leading-relaxed text-muted">
-            EVM: MetaMask, Trust, Phantom (ETH), Coinbase, Rainbow — plus
-            Uniswap Wallet, WalletConnect, and Ledger once you set{" "}
-            <code className="text-muted/80">VITE_WALLETCONNECT_PROJECT_ID</code>
-            . Solana (Phantom / Solflare) and Sui use their own connect buttons.
-            Chains: {EVM_CHAIN_LABELS}, Solana, Sui.
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-muted">
+              25X Portfolio Tracker
+            </p>
+            <span className="hidden text-muted sm:inline" aria-hidden>
+              ·
+            </span>
+            <button
+              type="button"
+              onClick={scrollToAddHolding}
+              className="text-[10px] font-bold uppercase tracking-wider text-teal transition hover:underline"
+            >
+              Add position
+            </button>
+          </div>
         </div>
-        <div className="flex w-full flex-col gap-3 lg:w-auto lg:max-w-xl lg:items-end">
-          <MultiWalletBar />
+        <div className="flex w-full flex-col gap-3 lg:w-auto lg:items-end">
+          <div className="flex w-full flex-wrap items-center justify-end gap-3">
+            <span
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-black/40 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted"
+              title={
+                stored.length === 0
+                  ? "Add holdings to track your real portfolio."
+                  : "Using your saved positions and live prices."
+              }
+            >
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  stored.length === 0 ? "bg-amber-500" : "bg-teal"
+                }`}
+                aria-hidden
+              />
+              {stored.length === 0 ? "Demo data" : "Live portfolio"}
+            </span>
+            <MultiWalletBar />
+          </div>
           <div
-            className="flex flex-col items-end gap-0.5 text-xs font-medium uppercase tracking-wider"
+            className="flex flex-col items-end gap-0.5 text-[10px] font-semibold uppercase tracking-wider"
             title={error ?? undefined}
           >
             <span className="flex items-center gap-2 text-muted">
@@ -153,44 +219,52 @@ export default function App() {
             ) : null}
           </div>
         </div>
+        </div>
       </header>
 
-      <main className="mx-auto mt-8 max-w-7xl space-y-10">
-        <section className="grid gap-6 lg:grid-cols-5">
-          <Card className="p-6 lg:col-span-3">
+      <main className="mx-auto max-w-7xl space-y-10 px-4 pb-28 pt-8 sm:px-6 lg:px-10">
+        <section className="grid gap-4 lg:grid-cols-3 lg:items-stretch">
+          <Card className="flex flex-col p-6">
             <p className="text-xs font-medium uppercase tracking-wider text-muted">
               Portfolio value
             </p>
             {stored.length === 0 ? (
               <p className="mt-4 text-sm leading-relaxed text-muted">
-                Add your positions below (search CoinGecko). Your 25× target and
-                multipliers use the amounts and average cost you enter—nothing
-                here is paper demo data.
+                Add positions below (CoinGecko search). 25× target and multipliers
+                use your amounts and average cost.
               </p>
             ) : (
               <>
-                <div className="mt-1 flex flex-wrap items-end gap-3">
+                <div className="mt-2 flex flex-wrap items-end gap-x-4 gap-y-2">
                   <span className="text-4xl font-bold tabular-nums text-white sm:text-5xl">
                     {formatMoney(portfolioValue)}
                   </span>
-                  <span
-                    className={`flex items-center gap-1 text-lg font-semibold ${
-                      allTimePnlPct >= 0 ? "text-teal" : "text-danger"
-                    }`}
-                  >
-                    {allTimePnlPct >= 0 ? (
-                      <TrendingUp className="h-5 w-5" />
-                    ) : (
-                      <TrendingDown className="h-5 w-5" />
-                    )}
-                    {totalCostBasis > 0
-                      ? `${allTimePnlPct >= 0 ? "+" : ""}${allTimePnlPct.toFixed(2)}%`
-                      : "—"}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {totalCostBasis > 0 ? (
+                      <Sparkline
+                        positive={allTimePnlPct >= 0}
+                        seed={sparkSeed}
+                      />
+                    ) : null}
+                    <span
+                      className={`flex items-center gap-1 text-lg font-bold tabular-nums ${
+                        allTimePnlPct >= 0 ? "text-gain" : "text-danger"
+                      }`}
+                    >
+                      {allTimePnlPct >= 0 ? (
+                        <TrendingUp className="h-5 w-5" />
+                      ) : (
+                        <TrendingDown className="h-5 w-5" />
+                      )}
+                      {totalCostBasis > 0
+                        ? `${allTimePnlPct >= 0 ? "+" : ""}${allTimePnlPct.toFixed(2)}%`
+                        : "—"}
+                    </span>
+                  </div>
                 </div>
                 <p
-                  className={`mt-1 text-sm ${
-                    allTimePnl >= 0 ? "text-teal" : "text-danger"
+                  className={`mt-2 text-sm font-medium ${
+                    allTimePnl >= 0 ? "text-gain" : "text-danger"
                   }`}
                 >
                   {totalCostBasis > 0 ? (
@@ -202,9 +276,9 @@ export default function App() {
                     "Enter cost basis on each holding for P&L."
                   )}
                 </p>
-                <div className="mt-8">
+                <div className="mt-8 flex-1">
                   <ProgressBar
-                    label="25x target"
+                    label="25X Target"
                     sublabel={
                       totalCostBasis > 0
                         ? formatMoney(targetValue)
@@ -222,34 +296,34 @@ export default function App() {
             )}
           </Card>
 
-          <div className="flex flex-col gap-4 lg:col-span-2">
-            <Card className="flex flex-1 flex-col items-center justify-center p-6">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted">
-                Fear &amp; greed index
-              </p>
-              <p className="mt-1 text-[10px] text-muted">
-                Alternative.me · updates ~daily
-              </p>
-              {fearGreed ? (
-                <>
-                  <div
-                    className={`relative mt-4 flex h-36 w-36 items-center justify-center rounded-full border-4 bg-gradient-to-b to-black ${fgStyle.border} ${fgStyle.barFrom}`}
-                    style={{ boxShadow: `0 0 40px ${fgStyle.glow}` }}
-                  >
-                    <div className="text-center">
-                      <span
-                        className={`text-5xl font-bold tabular-nums ${fgStyle.text}`}
-                      >
-                        {fearGreed.value}
-                      </span>
-                      <p
-                        className={`mt-1 text-[10px] font-bold uppercase tracking-widest ${fgStyle.text}`}
-                      >
-                        {fearGreed.label}
-                      </p>
-                    </div>
+          <Card className="flex flex-col items-center p-6">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted">
+              Fear &amp; greed index
+            </p>
+            <p className="mt-1 text-[10px] text-muted">
+              Alternative.me · updates ~daily
+            </p>
+            {fearGreed ? (
+              <>
+                <div
+                  className={`relative mt-4 flex h-36 w-36 items-center justify-center rounded-full border-4 bg-gradient-to-b to-black ${fgStyle.border} ${fgStyle.barFrom}`}
+                  style={{ boxShadow: `0 0 40px ${fgStyle.glow}` }}
+                >
+                  <div className="text-center">
+                    <span
+                      className={`text-5xl font-bold tabular-nums ${fgStyle.text}`}
+                    >
+                      {fearGreed.value}
+                    </span>
+                    <p
+                      className={`mt-1 text-[10px] font-bold uppercase tracking-widest ${fgStyle.text}`}
+                    >
+                      {fearGreed.label}
+                    </p>
                   </div>
-                  <div className="relative mt-5 h-2 w-full max-w-[220px] rounded-full bg-gradient-to-r from-danger via-amber-400 to-teal">
+                </div>
+                <div className="mt-5 w-full max-w-[220px]">
+                  <div className="relative h-2 w-full rounded-full bg-gradient-to-r from-danger via-amber-400 to-teal">
                     <div
                       className="absolute top-1/2 h-4 w-1 -translate-y-1/2 rounded-sm bg-white shadow"
                       style={{
@@ -258,86 +332,106 @@ export default function App() {
                       }}
                     />
                   </div>
-                </>
-              ) : (
-                <p className="mt-8 text-sm text-muted">Loading sentiment…</p>
-              )}
-            </Card>
-
-            <Card className="p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium uppercase tracking-wider text-muted">
-                  Gas tracker
-                </p>
-                {gas ? (
-                  <span className="text-[10px] uppercase text-muted">
-                    {gas.source === "etherscan" ? "Etherscan" : "ETH RPC"}
-                  </span>
-                ) : null}
-              </div>
-              {gas ? (
-                <>
-                  <div className="mt-3 grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        ["Low", gas.low],
-                        ["Avg", gas.avg],
-                        ["Fast", gas.fast],
-                      ] as const
-                    ).map(([tier, g]) => (
-                      <div
-                        key={tier}
-                        className="rounded-lg border border-border bg-black/40 px-2 py-3 text-center"
-                      >
-                        <p className="text-[10px] uppercase text-muted">
-                          {tier}
-                        </p>
-                        <p className="mt-1 text-lg font-bold tabular-nums text-white">
-                          {g.gwei}
-                        </p>
-                        <p className="text-[10px] text-muted">{g.eta}</p>
-                      </div>
-                    ))}
+                  <div className="mt-1 flex justify-between text-[9px] font-semibold uppercase tracking-wider text-muted">
+                    <span>0 · Fear</span>
+                    <span>100 · Greed</span>
                   </div>
-                  <p
-                    className={`mt-3 text-center text-xs font-medium ${
-                      gas.networkActivity.includes("Very high") ||
-                      gas.networkActivity.includes("Elevated")
-                        ? "text-amber-400"
-                        : "text-teal"
-                    }`}
-                  >
-                    {gas.networkActivity}
-                  </p>
-                </>
-              ) : (
-                <p className="mt-4 text-sm text-muted">Fetching gas…</p>
-              )}
-            </Card>
-          </div>
+                </div>
+              </>
+            ) : (
+              <p className="mt-8 text-sm text-muted">Loading sentiment…</p>
+            )}
+          </Card>
+
+          <Card className="flex flex-col p-5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted">
+                Gas tracker
+              </p>
+              {gas ? (
+                <span className="text-[10px] uppercase text-muted">
+                  {gas.source === "etherscan" ? "Etherscan" : "ETH RPC"}
+                </span>
+              ) : null}
+            </div>
+            {gas ? (
+              <>
+                <div className="mt-4 grid flex-1 grid-cols-3 gap-2">
+                  {(
+                    [
+                      ["Low", gas.low],
+                      ["Avg", gas.avg],
+                      ["Fast", gas.fast],
+                    ] as const
+                  ).map(([tier, g]) => (
+                    <div
+                      key={tier}
+                      className="rounded-lg border border-border bg-black/40 px-2 py-3 text-center"
+                    >
+                      <p className="text-[10px] uppercase text-muted">
+                        {tier}
+                      </p>
+                      <p className="mt-1 text-lg font-bold tabular-nums text-white">
+                        {g.gwei}
+                      </p>
+                      <p className="text-[10px] text-muted">{g.eta}</p>
+                    </div>
+                  ))}
+                </div>
+                <p
+                  className={`mt-4 text-center text-xs font-semibold ${
+                    gas.networkActivity.includes("Very high") ||
+                    gas.networkActivity.includes("Elevated") ||
+                    gas.networkActivity.includes("Busy")
+                      ? "text-amber-400"
+                      : "text-gain"
+                  }`}
+                >
+                  {gas.networkActivity}
+                </p>
+              </>
+            ) : (
+              <p className="mt-4 text-sm text-muted">Fetching gas…</p>
+            )}
+          </Card>
         </section>
 
         <section className="space-y-4">
-          <Card className="overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
+          <Card className="overflow-hidden p-0">
+            <div className="max-h-[min(70vh,640px)] overflow-auto overscroll-contain">
+              <table className="w-full min-w-[640px] text-left text-[13px] leading-tight tracking-tight">
                 <thead>
-                  <tr className="border-b border-border text-[10px] font-semibold uppercase tracking-wider text-muted">
-                    <th className="px-5 py-4">Asset</th>
-                    <th className="px-3 py-4">Price</th>
-                    <th className="px-3 py-4">Amount</th>
-                    <th className="px-3 py-4">Value</th>
-                    <th className="px-3 py-4">P&amp;L</th>
-                    <th className="px-3 py-4 text-right">Multi</th>
-                    <th className="w-12 px-2 py-4" aria-label="Remove" />
+                  <tr className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    <th className="sticky top-0 z-20 border-b border-border bg-surface/95 px-4 py-3 shadow-[0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md backdrop-saturate-150">
+                      Asset
+                    </th>
+                    <th className="sticky top-0 z-20 border-b border-border bg-surface/95 px-3 py-3 shadow-[0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md backdrop-saturate-150">
+                      Price
+                    </th>
+                    <th className="sticky top-0 z-20 border-b border-border bg-surface/95 px-3 py-3 shadow-[0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md backdrop-saturate-150">
+                      Amount
+                    </th>
+                    <th className="sticky top-0 z-20 border-b border-border bg-surface/95 px-3 py-3 shadow-[0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md backdrop-saturate-150">
+                      Value
+                    </th>
+                    <th className="sticky top-0 z-20 border-b border-border bg-surface/95 px-3 py-3 shadow-[0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md backdrop-saturate-150">
+                      P&amp;L
+                    </th>
+                    <th className="sticky top-0 z-20 border-b border-border bg-surface/95 px-3 py-3 text-right shadow-[0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md backdrop-saturate-150">
+                      Multi
+                    </th>
+                    <th
+                      className="sticky top-0 z-20 w-11 border-b border-border bg-surface/95 px-1 py-3 shadow-[0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md backdrop-saturate-150"
+                      aria-label="Remove"
+                    />
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="tabular-nums">
                   {holdings.length === 0 ? (
                     <tr>
                       <td
                         colSpan={7}
-                        className="px-5 py-10 text-center text-sm text-muted"
+                        className="px-4 py-10 text-center text-sm text-muted"
                       >
                         No holdings yet. Use{" "}
                         <span className="text-white">Add holding</span> under
@@ -350,26 +444,26 @@ export default function App() {
                       return (
                         <tr
                           key={h.id}
-                          className="border-b border-border/80 last:border-0"
+                          className="border-b border-border/80 transition-colors last:border-0 hover:bg-white/[0.03]"
                         >
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-3">
+                          <td className="px-4 py-2.5 align-middle">
+                            <div className="flex items-center gap-2.5">
                               {h.thumb ? (
                                 <img
                                   src={h.thumb}
                                   alt=""
-                                  className="h-9 w-9 rounded-full border border-border object-cover"
+                                  className="h-8 w-8 shrink-0 rounded-full border border-border object-cover"
                                 />
                               ) : (
-                                <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border bg-white/5 text-sm font-bold text-white">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-white/5 text-xs font-bold text-white">
                                   {h.symbol.slice(0, 1)}
                                 </span>
                               )}
-                              <div>
-                                <p className="font-semibold text-white">
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-white">
                                   {h.name}
                                 </p>
-                                <p className="text-xs text-muted">
+                                <p className="text-[11px] text-muted">
                                   {h.symbol}
                                   {h.priceSource === "fallback" ? (
                                     <span className="ml-1 text-amber-500/90">
@@ -380,46 +474,48 @@ export default function App() {
                               </div>
                             </div>
                           </td>
-                          <td className="px-3 py-4 tabular-nums text-white">
+                          <td className="px-3 py-2.5 align-middle text-white">
                             {formatMoney(h.price)}
                           </td>
-                          <td className="px-3 py-4 tabular-nums text-muted">
-                            {h.amount.toLocaleString("en-US", {
-                              maximumFractionDigits: 8,
-                            })}{" "}
-                            {h.symbol}
+                          <td className="max-w-[140px] px-3 py-2.5 align-middle text-[12px] text-muted">
+                            <span className="block truncate">
+                              {h.amount.toLocaleString("en-US", {
+                                maximumFractionDigits: 8,
+                              })}{" "}
+                              {h.symbol}
+                            </span>
                           </td>
-                          <td className="px-3 py-4 tabular-nums font-medium text-white">
+                          <td className="px-3 py-2.5 align-middle font-medium text-white">
                             {formatMoney(h.value)}
                           </td>
-                          <td className="px-3 py-4">
+                          <td className="px-3 py-2.5 align-middle">
                             <span
-                              className={`font-semibold tabular-nums ${
-                                pos ? "text-teal" : "text-danger"
+                              className={`font-semibold ${
+                                pos ? "text-gain" : "text-danger"
                               }`}
                             >
                               {pos ? "+" : ""}
                               {formatMoney(h.pnl)}
                             </span>
                             <span
-                              className={`ml-2 text-xs tabular-nums ${
-                                pos ? "text-teal" : "text-danger"
+                              className={`ml-1.5 text-[11px] ${
+                                pos ? "text-gain" : "text-danger"
                               }`}
                             >
                               ({pos ? "+" : ""}
                               {h.pnlPct.toFixed(2)}%)
                             </span>
                           </td>
-                          <td className="px-3 py-4 text-right">
+                          <td className="px-3 py-2.5 text-right align-middle">
                             <Badge variant={pos ? "positive" : "negative"}>
                               {h.multi.toFixed(2)}x
                             </Badge>
                           </td>
-                          <td className="px-2 py-4">
+                          <td className="px-1 py-2.5 align-middle">
                             <button
                               type="button"
                               onClick={() => remove(h.id)}
-                              className="rounded-lg p-2 text-muted hover:bg-white/5 hover:text-danger"
+                              className="rounded-lg p-1.5 text-muted hover:bg-white/5 hover:text-danger"
                               aria-label={`Remove ${h.name}`}
                             >
                               <Trash2 className="h-4 w-4" />
@@ -434,14 +530,78 @@ export default function App() {
             </div>
           </Card>
 
-          <div id="add-holding">
+          <div id="add-holding" className="space-y-3">
             <AddHoldingForm onAdd={add} />
+            <div className="flex flex-col gap-2 rounded-xl border border-border bg-black/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-muted">
+                Portfolio backup
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const blob = new Blob([exportJson()], {
+                      type: "application/json",
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = "cryptoalpha-portfolio.json";
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-black/40 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/5"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export JSON
+                </button>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!f) return;
+                    void f.text().then((text) => {
+                      const r = importJson(text);
+                      if (r.ok) {
+                        setImportMessage("Imported portfolio.");
+                      } else {
+                        setImportMessage(r.error);
+                      }
+                      window.setTimeout(() => setImportMessage(null), 5000);
+                    });
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => importInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-black/40 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/5"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Import JSON
+                </button>
+              </div>
+            </div>
+            {importMessage ? (
+              <p
+                className={`text-center text-xs ${
+                  importMessage === "Imported portfolio."
+                    ? "text-gain"
+                    : "text-amber-500"
+                }`}
+              >
+                {importMessage}
+              </p>
+            ) : null}
           </div>
         </section>
 
         <section>
-          <h2 className="mb-4 text-xs font-semibold uppercase tracking-[0.25em] text-muted">
-            Section — Intelligence &amp; tools
+          <h2 className="mb-4 text-[10px] font-bold uppercase tracking-[0.28em] text-muted">
+            Intelligence &amp; tools
           </h2>
           <div className="grid gap-4 lg:grid-cols-4">
             <Card className="p-4">
@@ -460,10 +620,11 @@ export default function App() {
                   {trendingRows.map((a) => {
                     const ch = a.change24h;
                     const hasCh = typeof ch === "number" && Number.isFinite(ch);
+                    const story = narrativeForCoinId(a.id);
                     return (
                       <li
                         key={a.id}
-                        className="rounded-lg border border-border bg-black/30 p-3"
+                        className="rounded-lg border border-border bg-black/40 p-3"
                       >
                         <div className="flex items-center gap-2">
                           {a.thumb ? (
@@ -478,7 +639,7 @@ export default function App() {
                               <span className="truncate font-medium text-white">
                                 {a.name}
                               </span>
-                              <Badge variant="positive">Trending</Badge>
+                              <Badge variant="positive">Hot</Badge>
                             </div>
                             <p className="text-xs text-muted">
                               {a.symbol}
@@ -488,6 +649,18 @@ export default function App() {
                             </p>
                           </div>
                         </div>
+                        {story ? (
+                          <p className="mt-2 text-xs font-semibold leading-snug text-gain">
+                            {story.headline}
+                          </p>
+                        ) : null}
+                        {story ? (
+                          <ul className="mt-2 list-inside list-disc space-y-0.5 text-[11px] leading-relaxed text-muted">
+                            {story.bullets.map((b) => (
+                              <li key={b}>{b}</li>
+                            ))}
+                          </ul>
+                        ) : null}
                         <p className="mt-2 text-xs leading-relaxed text-muted">
                           {a.priceUsd != null
                             ? `~${formatCompact(a.priceUsd)}`
@@ -495,7 +668,7 @@ export default function App() {
                           {hasCh ? (
                             <span
                               className={
-                                ch >= 0 ? " text-teal" : " text-danger"
+                                ch >= 0 ? " text-gain" : " text-danger"
                               }
                             >
                               {" "}
@@ -512,43 +685,7 @@ export default function App() {
             </Card>
 
             <Card className="p-4">
-              <h3 className="text-sm font-semibold text-white">
-                Bridge &amp; swap
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-muted">
-                Jumper (LI.FI) routes across the EVM networks you use here (
-                {EVM_CHAIN_LABELS}) plus other chains. Connect in Jumper with
-                MetaMask, Trust, Uniswap Wallet, WalletConnect, or Ledger.
-              </p>
-              <div className="mt-6 space-y-4 opacity-90">
-                <FieldShell
-                  label="From"
-                  primary="ETH · Base · Arbitrum · BNB…"
-                  secondary="Source chain / token"
-                />
-                <div className="flex justify-center">
-                  <div className="rounded-full border border-border bg-panel p-2">
-                    <ChevronDown className="h-4 w-4 text-muted" />
-                  </div>
-                </div>
-                <FieldShell
-                  label="To"
-                  primary="Destination chain / token"
-                  secondary="e.g. Base USDC for Hyperliquid"
-                />
-                <a
-                  href="https://jumper.exchange/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-teal py-3 text-sm font-bold text-black transition hover:brightness-110"
-                >
-                  Open Jumper
-                  <ExternalLink className="h-4 w-4" strokeWidth={2} />
-                </a>
-              </div>
-              <p className="mt-4 text-center text-[10px] uppercase tracking-wider text-muted">
-                Powered by LI.FI
-              </p>
+              <BridgeSwapPanel evmChainLabels={EVM_CHAIN_LABELS} />
             </Card>
 
             <Card className="p-4">
@@ -556,10 +693,9 @@ export default function App() {
                 Hyperliquid deposit
               </h3>
               <p className="mt-3 text-sm leading-relaxed text-muted">
-                Fund perps from the official app. Many flows use Arbitrum USDC;
-                you also use Base—bridge with Jumper first if needed, then open
-                Hyperliquid and connect the same wallet (incl. Ledger via WC /
-                companion wallet).
+                Connect the same wallet in the official app and deposit USDC.
+                Bridge to Arbitrum (or your target network) with Jumper if you
+                need to move funds first.
               </p>
               <a
                 href="https://app.hyperliquid.xyz/"
@@ -598,7 +734,7 @@ export default function App() {
                         </p>
                         <p
                           className={`text-xs font-medium tabular-nums ${
-                            up ? "text-teal" : "text-danger"
+                            up ? "text-gain" : "text-danger"
                           }`}
                         >
                           {m.priceSource === "live"
@@ -615,10 +751,8 @@ export default function App() {
         </section>
       </main>
 
-      <footer className="mx-auto mt-12 flex max-w-7xl flex-wrap items-center justify-between gap-4 border-t border-border pt-6 text-[10px] font-medium uppercase tracking-wider text-muted">
-        <p>
-          CoinGecko · Alternative.me · Ethereum gas · Not financial advice
-        </p>
+      <footer className="mx-auto mt-12 flex max-w-7xl flex-wrap items-center justify-between gap-4 border-t border-border px-4 pb-8 pt-6 text-[10px] font-bold uppercase tracking-[0.2em] text-muted sm:px-6 lg:px-10">
+        <p>Data from CoinGecko · Not financial advice</p>
         <button
           type="button"
           onClick={forceRefresh}
@@ -638,39 +772,27 @@ export default function App() {
 
       <button
         type="button"
-        onClick={() =>
-          document
-            .getElementById("add-holding")
-            ?.scrollIntoView({ behavior: "smooth", block: "start" })
-        }
-        className="fixed bottom-6 right-6 flex h-14 w-14 items-center justify-center rounded-full bg-teal text-black shadow-lg shadow-teal/25 transition hover:scale-105 hover:brightness-110"
-        aria-label="Scroll to add holding"
+        onClick={() => setAlphaChatOpen(true)}
+        className={`fixed bottom-6 right-6 flex h-14 w-14 items-center justify-center rounded-full text-black shadow-lg shadow-teal/30 transition hover:scale-105 hover:brightness-110 ${
+          alphaChatOpen
+            ? "bg-teal ring-2 ring-teal ring-offset-2 ring-offset-black"
+            : "bg-teal"
+        }`}
+        aria-label="Open Alpha assistant"
+        aria-expanded={alphaChatOpen}
       >
-        <MessageCircle className="h-6 w-6" strokeWidth={2} />
+        <MessageCircle className="h-7 w-7" strokeWidth={2} />
       </button>
-    </div>
-  );
-}
 
-function FieldShell({
-  label,
-  primary,
-  secondary,
-}: {
-  label: string;
-  primary: string;
-  secondary: string;
-}) {
-  return (
-    <div className="rounded-lg border border-border bg-black/40 p-3">
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-        {label}
-      </p>
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-white">{primary}</span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted" />
-      </div>
-      <p className="mt-1 text-xs text-muted">{secondary}</p>
+      <AlphaChatPanel
+        open={alphaChatOpen}
+        onClose={() => setAlphaChatOpen(false)}
+        messages={alphaMessages}
+        sending={alphaSending}
+        onSend={sendAlpha}
+        onClear={clearAlpha}
+        context={alphaContext}
+      />
     </div>
   );
 }

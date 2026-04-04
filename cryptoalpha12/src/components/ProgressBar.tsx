@@ -23,9 +23,9 @@ export function ProgressBar({
           <span className="text-sm font-medium text-white">{sublabel}</span>
         ) : null}
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-border">
+      <div className="h-2 w-full overflow-hidden rounded-full bg-border">
         <div
-          className="h-full rounded-full bg-teal transition-[width] duration-500 ease-out"
+          className="h-full rounded-full bg-teal shadow-[0_0_12px_rgba(0,255,163,0.35)] transition-[width] duration-500 ease-out"
           style={{ width: `${clamped}%` }}
         />
       </div>
