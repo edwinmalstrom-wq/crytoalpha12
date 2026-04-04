@@ -6,6 +6,14 @@ export default defineConfig({
   define: {
     global: "globalThis",
   },
+  server: {
+    proxy: {
+      "/api/chat": {
+        target: "http://127.0.0.1:3000",
+        changeOrigin: true,
+      },
+    },
+  },
   resolve: {
     alias: {
       buffer: "buffer",

@@ -19,10 +19,17 @@ export type PortfolioChatContext = {
   symbols: string[];
 };
 
+function resolveChatApiUrl(): string | null {
+  const explicit = import.meta.env.VITE_ALPHA_CHAT_API_URL?.trim();
+  if (explicit) return explicit;
+  if (import.meta.env.PROD) return "/api/chat";
+  return null;
+}
+
 /**
- * Alpha assistant messages. When `VITE_ALPHA_CHAT_API_URL` is set, POSTs
- * `{ messages, context }` as JSON and expects `{ reply: string }` or `{ message: string }`.
- * Otherwise uses a local stub for UI iteration.
+ * Alpha assistant: POSTs `{ messages, context }` to the resolved API URL.
+ * Production default: `/api/chat` (Vercel serverless + OpenAI — see repo `api/chat.ts`).
+ * Override with `VITE_ALPHA_CHAT_API_URL`. Local Vite proxies `/api/chat` → `127.0.0.1:3000` when you run `vercel dev`.
  */
 export function useAlphaChat(context: PortfolioChatContext) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
@@ -31,9 +38,8 @@ export function useAlphaChat(context: PortfolioChatContext) {
       role: "assistant",
       at: Date.now(),
       content:
-        "I'm your Alpha assistant. Ask about your portfolio, risk, or market context. " +
-        "I use your live summary below once you add holdings. " +
-        "(Backend wiring: set VITE_ALPHA_CHAT_API_URL when your chat API is ready.)",
+        "I'm your Alpha assistant (OpenAI on Vercel in production). Ask about your portfolio, risk, or market context. " +
+        "Locally: run `npx vercel dev` from the repo root (port 3000) so `/api/chat` works, or set VITE_ALPHA_CHAT_API_URL.",
     },
   ]);
   const [sending, setSending] = useState(false);
@@ -53,7 +59,7 @@ export function useAlphaChat(context: PortfolioChatContext) {
       setMessages(history);
       setSending(true);
 
-      const api = import.meta.env.VITE_ALPHA_CHAT_API_URL?.trim();
+      const api = resolveChatApiUrl();
 
       try {
         if (api) {
@@ -65,15 +71,16 @@ export function useAlphaChat(context: PortfolioChatContext) {
               context,
             }),
           });
-          if (!res.ok) {
-            throw new Error(`Chat API ${res.status}`);
-          }
           const data = (await res.json()) as {
             reply?: string;
             message?: string;
+            error?: string;
           };
+          if (!res.ok) {
+            throw new Error(data.error || `Chat API ${res.status}`);
+          }
           const reply = data.reply ?? data.message ?? "";
-          if (!reply) throw new Error("Empty reply from API");
+          if (!reply) throw new Error(data.error || "Empty reply from API");
           setMessages((m) => [
             ...m,
             { id: id(), role: "assistant", content: reply, at: Date.now() },
@@ -86,7 +93,7 @@ export function useAlphaChat(context: PortfolioChatContext) {
           const stub =
             context.holdingCount === 0
               ? "Add holdings from CoinGecko so I can reference size, cost basis, and progress toward your 25× target. Until then I can still discuss general crypto concepts—what do you want to explore?"
-              : `Stub mode: you have ${context.holdingCount} line(s) (${sym}), portfolio ~${context.portfolioValueLabel}. Hook up VITE_ALPHA_CHAT_API_URL to stream real answers. What would you like to dig into?`;
+              : `Stub mode: you have ${context.holdingCount} line(s) (${sym}), portfolio ~${context.portfolioValueLabel}. Deploy to Vercel with OPENAI_API_KEY, or run \`vercel dev\` locally. What would you like to dig into?`;
           setMessages((m) => [
             ...m,
             { id: id(), role: "assistant", content: stub, at: Date.now() },
@@ -100,7 +107,7 @@ export function useAlphaChat(context: PortfolioChatContext) {
           {
             id: id(),
             role: "assistant",
-            content: `Could not reach the assistant (${msg}). Check VITE_ALPHA_CHAT_API_URL and your network, then try again.`,
+            content: `Could not reach the assistant (${msg}). On Vercel, set OPENAI_API_KEY. Locally, try \`npx vercel dev\` (port 3000) with the Vite proxy, or set VITE_ALPHA_CHAT_API_URL.`,
             at: Date.now(),
           },
         ]);

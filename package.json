@@ -5,5 +5,11 @@
     "dev": "npm --prefix cryptoalpha12 run dev",
     "build": "npm --prefix cryptoalpha12 run build",
     "preview": "npm --prefix cryptoalpha12 run preview"
+  },
+  "dependencies": {
+    "openai": "^4.77.3"
+  },
+  "devDependencies": {
+    "@vercel/node": "^3.2.25"
   }
 }

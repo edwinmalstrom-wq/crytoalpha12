@@ -12,8 +12,7 @@ interface ImportMetaEnv {
   /** Optional Solana RPC (default: public mainnet-beta). */
   readonly VITE_SOLANA_RPC_URL?: string;
   /**
-   * POST JSON `{ messages: {role,content}[], context }` → JSON `{ reply }` or `{ message }`.
-   * Omit for stub responses while you build the backend.
+   * Override Alpha chat endpoint. In production the app defaults to `/api/chat` (Vercel + OpenAI).
    */
   readonly VITE_ALPHA_CHAT_API_URL?: string;
 }
