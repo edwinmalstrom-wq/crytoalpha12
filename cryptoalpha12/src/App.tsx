@@ -15,6 +15,7 @@ import { BridgeSwapPanel } from "./components/BridgeSwapPanel";
 import { EVM_CHAIN_LABELS, MultiWalletBar } from "./components/MultiWalletBar";
 import { Sparkline } from "./components/Sparkline";
 import { narrativeForCoinId } from "./data/alphaNarratives";
+import { TARGET_MULTIPLIER } from "./data/config";
 import { Badge } from "./components/Badge";
 import { Card } from "./components/Card";
 import { ProgressBar } from "./components/ProgressBar";
@@ -120,14 +121,75 @@ export default function App() {
     [portfolioValue, holdings.length, totalCostBasis]
   );
 
-  const alphaContext = useMemo(
-    () => ({
+  const alphaContext = useMemo(() => {
+    const feedNote = !hasLoadedOnce
+      ? "Market data still loading."
+      : error
+        ? `Price feed: ${error.slice(0, 140)}${error.length > 140 ? "…" : ""}`
+        : usingFallback
+          ? "Some marks use cached or entry-based prices (not all live)."
+          : null;
+
+    return {
       holdingCount: stored.length,
       portfolioValueLabel: formatMoney(portfolioValue),
       symbols: holdings.map((h) => h.symbol),
-    }),
-    [stored.length, portfolioValue, holdings]
-  );
+
+      goalMultiplier: TARGET_MULTIPLIER,
+      targetValueLabel: formatMoney(targetValue),
+      progressToGoalPct: totalCostBasis > 0 ? progressPct : 0,
+      totalCostBasisLabel: formatMoney(totalCostBasis),
+      allTimePnlLabel: formatMoney(allTimePnl),
+      allTimePnlPct: totalCostBasis > 0 ? allTimePnlPct : 0,
+      hasCostBasis: totalCostBasis > 0,
+
+      fearGreedValue: fearGreed?.value ?? null,
+      fearGreedLabel: fearGreed?.label ?? null,
+      gasAvgGwei: gas?.avg.gwei ?? null,
+      gasActivity: gas?.networkActivity ?? null,
+
+      marketSnapshot: marketOverview.map((m) => ({
+        symbol: m.symbol,
+        change24hPct:
+          m.priceSource === "live" && Number.isFinite(m.change24h)
+            ? m.change24h
+            : null,
+      })),
+
+      trendingSymbols: trendingRows.slice(0, 10).map((t) => t.symbol),
+
+      feedHealthy: hasLoadedOnce && !error,
+      feedNote,
+
+      holdings: holdings.slice(0, 20).map((h) => ({
+        symbol: h.symbol,
+        name: h.name,
+        valueLabel: formatMoney(h.value),
+        costBasisLabel: formatMoney(h.costBasis),
+        pnlLabel: formatMoney(h.pnl),
+        pnlPct: h.pnlPct,
+        multi: h.multi,
+        priceSource: h.priceSource,
+      })),
+    };
+  }, [
+    stored.length,
+    portfolioValue,
+    holdings,
+    targetValue,
+    progressPct,
+    totalCostBasis,
+    allTimePnl,
+    allTimePnlPct,
+    formatMoney,
+    fearGreed,
+    gas,
+    marketOverview,
+    trendingRows,
+    hasLoadedOnce,
+    error,
+    usingFallback,
+  ]);
 
   const {
     messages: alphaMessages,

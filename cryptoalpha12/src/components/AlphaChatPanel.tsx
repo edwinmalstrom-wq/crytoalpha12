@@ -83,11 +83,41 @@ export function AlphaChatPanel({
             >
               Alpha assistant
             </h2>
-            <p className="mt-1 text-[10px] leading-snug text-muted">
-              {context.holdingCount === 0
-                ? "No holdings yet — add positions for richer context."
-                : `${context.holdingCount} holding(s) · ~${context.portfolioValueLabel}`}
-            </p>
+            <div className="mt-1 space-y-0.5 text-[10px] leading-snug text-muted">
+              {context.holdingCount === 0 ? (
+                <p>No holdings yet — add positions for richer context.</p>
+              ) : (
+                <>
+                  <p>
+                    {context.holdingCount} position
+                    {context.holdingCount === 1 ? "" : "s"} ·{" "}
+                    {context.portfolioValueLabel}
+                    {context.hasCostBasis ? (
+                      <>
+                        {" "}
+                        · {context.progressToGoalPct.toFixed(1)}% of{" "}
+                        {context.goalMultiplier}×
+                      </>
+                    ) : null}
+                  </p>
+                  {context.hasCostBasis ? (
+                    <p>
+                      P/L {context.allTimePnlLabel} (
+                      {context.allTimePnlPct >= 0 ? "+" : ""}
+                      {context.allTimePnlPct.toFixed(1)}%)
+                    </p>
+                  ) : null}
+                  {context.fearGreedValue != null ? (
+                    <p>
+                      Fear &amp; greed {context.fearGreedValue}
+                      {context.fearGreedLabel
+                        ? ` · ${context.fearGreedLabel}`
+                        : ""}
+                    </p>
+                  ) : null}
+                </>
+              )}
+            </div>
           </div>
           <div className="flex shrink-0 gap-1">
             <button

@@ -59,7 +59,7 @@ If you prefer configuring manually: **Root directory** can stay `.` with the pro
 
 ## Alpha assistant (OpenAI + Vercel)
 
-- **Route:** `api/chat.ts` → **`POST /api/chat`**. Request body: `{ messages: { role: "user" \| "assistant", content: string }[], context?: { holdingCount, portfolioValueLabel, symbols } }`. Response: **`{ reply: string }`** or **`{ error: string }`** on failure.
+- **Route:** `api/chat.ts` → **`POST /api/chat`**. Request body: `{ messages: { role: "user" \| "assistant", content: string }[], context }` where `context` includes portfolio aggregates, up to 20 **holdings** lines (value, cost, P/L, multi, price source), Fear & Greed, gas, market overview rows, trending symbols, and feed health notes. Response: **`{ reply: string }`** or **`{ error: string }`** on failure.
 - **Client:** In production, calls **`/api/chat`** unless **`VITE_ALPHA_CHAT_API_URL`** is set. If neither works (e.g. local Vite without `vercel dev`), the app falls back to **stub** replies.
 - **Security:** The API key stays on the server. Consider rate limiting and auth before exposing widely.
 

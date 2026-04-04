@@ -13,10 +13,49 @@ function id() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+/** One line per saved position (sent to Alpha / OpenAI). */
+export type AlphaHoldingLine = {
+  symbol: string;
+  name: string;
+  valueLabel: string;
+  costBasisLabel: string;
+  pnlLabel: string;
+  pnlPct: number;
+  multi: number;
+  priceSource: "live" | "fallback";
+};
+
+export type MarketSnapshotRow = {
+  symbol: string;
+  change24hPct: number | null;
+};
+
+/** Snapshot passed with every chat request (portfolio + market widgets). */
 export type PortfolioChatContext = {
   holdingCount: number;
   portfolioValueLabel: string;
   symbols: string[];
+
+  goalMultiplier: number;
+  targetValueLabel: string;
+  progressToGoalPct: number;
+  totalCostBasisLabel: string;
+  allTimePnlLabel: string;
+  allTimePnlPct: number;
+  hasCostBasis: boolean;
+
+  fearGreedValue: number | null;
+  fearGreedLabel: string | null;
+  gasAvgGwei: number | null;
+  gasActivity: string | null;
+
+  marketSnapshot: MarketSnapshotRow[];
+  trendingSymbols: string[];
+
+  feedHealthy: boolean;
+  feedNote: string | null;
+
+  holdings: AlphaHoldingLine[];
 };
 
 function resolveChatApiUrl(): string | null {
@@ -93,7 +132,15 @@ export function useAlphaChat(context: PortfolioChatContext) {
           const stub =
             context.holdingCount === 0
               ? "Add holdings from CoinGecko so I can reference size, cost basis, and progress toward your 25× target. Until then I can still discuss general crypto concepts—what do you want to explore?"
-              : `Stub mode: you have ${context.holdingCount} line(s) (${sym}), portfolio ~${context.portfolioValueLabel}. Deploy to Vercel with OPENAI_API_KEY, or run \`vercel dev\` locally. What would you like to dig into?`;
+              : `Stub mode: ${context.holdingCount} position(s) (${sym}), ~${context.portfolioValueLabel}. ${
+                  context.hasCostBasis
+                    ? `${context.progressToGoalPct.toFixed(1)}% toward ${context.goalMultiplier}× (${context.targetValueLabel} target), all-time P/L ${context.allTimePnlPct >= 0 ? "+" : ""}${context.allTimePnlPct.toFixed(1)}%.`
+                    : "Add average cost on each line for P/L and 25× progress."
+                } ${
+                  context.fearGreedValue != null
+                    ? `Fear & Greed ${context.fearGreedValue} (${context.fearGreedLabel ?? "n/a"}). `
+                    : ""
+                }Deploy with OPENAI_API_KEY on Vercel or \`vercel dev\` locally for full answers. What should we dig into?`;
           setMessages((m) => [
             ...m,
             { id: id(), role: "assistant", content: stub, at: Date.now() },
